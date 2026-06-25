@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 홀로그램 착시 인터랙티브 시뮬레이터</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #080c14;
+            color: #f3f4f6;
+            overflow-x: hidden;
+        }
+        /* 네온 글로우 효과 */
+        .neon-glow-cyan {
+            box-shadow: 0 0 15px rgba(34, 211, 238, 0.3);
+            border-color: rgba(34, 211, 238, 0.5);
+        }
+        .neon-glow-purple {
+            box-shadow: 0 0 15px rgba(168, 85, 247, 0.3);
+            border-color: rgba(168, 85, 247, 0.5);
+        }
+        /* 드래그 가능 구역 커서 설정 */
+        .drag-grab {
+            cursor: grab;
+        }
+        .drag-grabbing {
+            cursor: grabbing;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+    <!-- 상단 헤더 네비게이션 -->
+    <header class="border-b border-gray-800/80 bg-gray-900/60 backdrop-blur-md sticky top-0 z-50 px-4 py-3">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-gradient-to-tr from-cyan-500 to-purple-600 p-2.5 rounded-xl shadow-lg shadow-cyan-500/20">
+                    <i class="fa-solid fa-wand-magic-sparkles text-xl text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-black text-xl tracking-tight bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent">
+                        VIR-HOLO SIMULATOR
+                    </h1>
+                    <p class="text-xs text-gray-400">가상 3D 홀로그램 착시 융합 시뮬레이터</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2 bg-gray-950 p-1 rounded-lg border border-gray-800 text-xs">
+                <span class="px-2.5 py-1 text-cyan-400 font-bold bg-cyan-950/40 rounded-md border border-cyan-500/20">
+                    <i class="fa-solid fa-cube mr-1"></i> WebGL 3D 엔진 구동 중
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 시뮬레이션 대시보드 -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- 왼쪽 컨트롤 대시보드 (Lg: 4칸) -->
+            <div class="lg:col-span-4 space-y-5 flex flex-col">
+                
+                <!-- 1. 투영 물체 선택기 -->
+                <div class="bg-gray-900/90 border border-gray-800 rounded-2xl p-5 shadow-xl">
+                    <div class="flex items-center gap-2 mb-3.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                        <h2 class="font-bold text-sm text-white uppercase tracking-wider">투영 홀로그램 그래픽</h2>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-2 mb-4">
+                        <button onclick="changeSimContent('globe')" id="btn-opt-globe" class="opt-btn py-3 px-2 border border-cyan-500/40 bg-cyan-950/20 text-cyan-300 rounded-xl flex flex-col items-center gap-1.5 transition-all text-xs font-bold">
+                            <i class="fa-solid fa-earth-americas text-xl"></i>
+                            <span>지구본 격자</span>
+                        </button>
+                        <button onclick="changeSimContent('crystal')" id="btn-opt-crystal" class="opt-btn py-3 px-2 border border-gray-800 bg-gray-950 text-gray-400 rounded-xl flex flex-col items-center gap-1.5 transition-all text-xs font-bold hover:text-white">
+                            <i class="fa-solid fa-gem text-xl"></i>
+                            <span>우주 수정</span>
+                        </button>
+                        <button onclick="changeSimContent('ring')" id="btn-opt-ring" class="opt-btn py-3 px-2 border border-gray-800 bg-gray-950 text-gray-400 rounded-xl flex flex-col items-center gap-1.5 transition-all text-xs font-bold hover:text-white">
+                            <i class="fa-solid fa-compact-disc text-xl"></i>
+                            <span>이중 고리</span>
+                        </button>
+                        <button onclick="changeSimContent('text')" id="btn-opt-text" class="opt-btn py-3 px-2 border border-gray-800 bg-gray-950 text-gray-400 rounded-xl flex flex-col items-center gap-1.5 transition-all text-xs font-bold hover:text-white">
+                            <i class="fa-solid fa-font text-xl"></i>
+                            <span>네온 글자</span>
+                        </button>
+                    </div>
+
+                    <!-- 커스텀 텍스트 입력창 (네온 글자 선택 시) -->
+                    <div id="custom-text-wrap" class="hidden transition-all duration-300 border-t border-gray-800/80 pt-3">
+                        <div class="flex gap-2">
+                            <input type="text" id="simHoloText" value="A+" maxlength="8" class="flex-grow bg-gray-950 border border-gray-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500" placeholder="글자 입력">
+                            <button onclick="updateSimText()" class="bg-cyan-600 hover:bg-cyan-500 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition-all shrink-0">
+                                확인
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. 가상 물리 실험 컨트롤 -->
+                <div class="bg-gray-900/90 border border-gray-800 rounded-2xl p-5 shadow-xl space-y-4">
+                    <div class="flex items-center justify-between border-b border-gray-800 pb-2.5">
+                        <h3 class="font-bold text-sm text-gray-200">
+                            <i class="fa-solid fa-sliders text-purple-400 mr-1.5"></i> 물리 파라미터 튜닝
+                        </h3>
+                        <button onclick="resetSimParameters()" class="text-[10px] text-gray-500 hover:text-gray-300">
+                            <i class="fa-solid fa-arrows-rotate mr-0.5"></i> 초기화
+                        </button>
+                    </div>
+
+                    <!-- 피라미드 들어올리기 (가장 핵심 교육적 슬라이더) -->
+                    <div class="space-y-1.5">
+                        <div class="flex justify-between text-xs text-gray-400">
+                            <span class="flex items-center gap-1">
+                                <i class="fa-solid fa-arrows-up-down text-cyan-400 text-[10px]"></i>
+                                <span>피라미드 높이 들기 (이격)</span>
+                            </span>
+                            <span id="val-sim-lift" class="text-cyan-400 font-bold">0% (안착)</span>
+                        </div>
+                        <input type="range" id="sim-lift" min="0" max="100" value="0" oninput="updateSimLift(this.value)" class="w-full accent-cyan-400 h-1.5 bg-gray-850 rounded-lg cursor-pointer">
+                        <p class="text-[10px] text-gray-500 leading-normal">
+                            피라미드를 위로 들어 올리면 4면 대칭 평면 스크린과의 거리가 멀어져 초점이 흐트러지는 것을 시뮬레이션할 수 있습니다.
+                        </p>
+                    </div>
+
+                    <!-- OHP 필름 매질 반사 투명도 -->
+                    <div class="space-y-1.5 pt-1.5 border-t border-gray-800/50">
+                        <div class="flex justify-between text-xs text-gray-400">
+                            <span>필름 투명성 (반사도 교차)</span>
+                            <span id="val-sim-opacity" class="text-purple-400 font-bold">75%</span>
+                        </div>
+                        <input type="range" id="sim-opacity" min="10" max="95" value="75" oninput="updateSimOpacity(this.value)" class="w-full accent-purple-400 h-1.5 bg-gray-850 rounded-lg cursor-pointer">
+                    </div>
+
+                    <!-- 회전 회전 속도 -->
+                    <div class="space-y-1.5 pt-1.5 border-t border-gray-800/50">
+                        <div class="flex justify-between text-xs text-gray-400">
+                            <span>자전 속도</span>
+                            <span id="val-sim-speed" class="text-emerald-400 font-bold">보통</span>
+                        </div>
+                        <input type="range" id="sim-speed" min="0" max="50" value="15" oninput="updateSimSpeed(this.value)" class="w-full accent-emerald-400 h-1.5 bg-gray-850 rounded-lg cursor-pointer">
+                    </div>
+                </div>
+
+                <!-- 3. 시각 효과 스위치 -->
+                <div class="bg-gray-900/90 border border-gray-800 rounded-2xl p-5 shadow-xl space-y-3">
+                    <h3 class="font-bold text-sm text-gray-200">
+                        <i class="fa-solid fa-eye text-emerald-400 mr-1.5"></i> 시각 가이드라인 스위치
+                    </h3>
+                    
+                    <!-- 광선 경로 추적 토글 -->
+                    <div class="flex items-center justify-between py-1">
+                        <span class="text-xs text-gray-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-bolt text-yellow-400"></i>
+                            <span>반사 광선 경로 시각화 (Ray)</span>
+                        </span>
+                        <button id="toggle-rays" onclick="toggleSimRays()" class="px-3 py-1 text-[10px] font-bold rounded-full bg-cyan-950 text-cyan-400 border border-cyan-500/20">
+                            켜짐
+                        </button>
+                    </div>
+
+                    <!-- 그리드 가이드 토글 -->
+                    <div class="flex items-center justify-between py-1 border-t border-gray-800/50 pt-2">
+                        <span class="text-xs text-gray-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-border-all text-gray-400"></i>
+                            <span>폰 화면 대칭축 가이드선</span>
+                        </span>
+                        <button id="toggle-grids" onclick="toggleSimGrid()" class="px-3 py-1 text-[10px] font-bold rounded-full bg-cyan-950 text-cyan-400 border border-cyan-500/20">
+                            켜짐
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 반사 원리 요약 가이드 -->
+                <div class="bg-blue-950/20 border border-blue-900/40 rounded-2xl p-4 text-xs text-blue-300 leading-relaxed space-y-2">
+                    <div class="flex items-center gap-1.5 font-bold text-blue-200">
+                        <i class="fa-solid fa-lightbulb"></i>
+                        <span>시뮬레이터 3D 조작 방법</span>
+                    </div>
+                    <ul class="list-disc pl-4 space-y-1 text-gray-400">
+                        <li><strong>마우스 드래그 / 화면 터치:</strong> 시뮬레이터 카메라 각도 회전</li>
+                        <li><strong>마우스 휠 스크롤:</strong> 확대 / 축소</li>
+                        <li><strong>물리 파라미터 조절:</strong> 필름 반사율과 초점 수차 변화를 실시간 분석</li>
+                    </ul>
+                </div>
+
+            </div>
+
+            <!-- 오른쪽 메인 3D 인터랙티브 뷰포트 (Lg: 8칸) -->
+            <div class="lg:col-span-8 flex flex-col justify-between bg-black rounded-3xl border border-gray-850 p-4 relative min-h-[550px] md:min-h-[660px] shadow-2xl overflow-hidden">
+                
+                <!-- 상단 헤더 정보 바 -->
+                <div class="flex justify-between items-center z-10 w-full mb-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+                        <span class="text-xs text-gray-400 font-bold">가상 물리 반사 챔버</span>
+                    </div>
+                    <div class="flex gap-1">
+                        <button onclick="setCameraView('top')" class="px-2.5 py-1 text-[10px] bg-gray-900 hover:bg-gray-800 text-gray-300 rounded-md border border-gray-800 transition-colors">
+                            <i class="fa-solid fa-arrows-to-eye"></i> 위에서 보기 (Top)
+                        </button>
+                        <button onclick="setCameraView('perspective')" class="px-2.5 py-1 text-[10px] bg-cyan-950 hover:bg-cyan-900 text-cyan-300 rounded-md border border-cyan-800/40 transition-colors">
+                            <i class="fa-solid fa-cubes"></i> 3D 뷰포트 복구
+                        </button>
+                    </div>
+                </div>
+
+                <!-- [THREE.JS 3D CANVAS RENDER TARGET] -->
+                <div id="canvas-container" class="relative flex-grow bg-radial-dark rounded-2xl overflow-hidden min-h-[460px] drag-grab">
+                    <!-- 오프스크린 2D 원소스 화면 캔버스 (텍스처 소스로 활용됨) -->
+                    <canvas id="offscreenCanvas" width="512" height="512" class="hidden"></canvas>
+                    
+                    <!-- 3D 렌더러가 주입될 자리 -->
+                </div>
+
+                <!-- 하단 보조 제어판 (모니터 4면 프로젝터 화면 미리보기) -->
+                <div class="mt-4 border-t border-gray-900 pt-3">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <div>
+                            <span class="text-xs font-bold text-gray-400 block mb-1">
+                                <i class="fa-solid fa-mobile-retro text-cyan-400"></i> 스마트폰 평면 스크린 투사 영상 (실시간 대칭 4면 소스)
+                            </span>
+                            <p class="text-[10px] text-gray-600">이 2차원 평면 소스가 3D 피라미드 면에 정반사되어 우리 눈에 입체로 보이게 됩니다.</p>
+                        </div>
+                        
+                        <!-- 미니 오프스크린 화면 시각화 복제체 -->
+                        <div class="border border-gray-800 rounded-lg overflow-hidden bg-black p-1 w-20 h-20 shrink-0 self-center">
+                            <canvas id="mirrorCanvas" width="128" height="128" class="w-full h-full"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 3. 원리 학습 탭 -->
+        <section id="tab-theory" class="tab-content block space-y-6 mt-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- 페퍼의 유령 기술 소개 -->
+                <div class="bg-gray-900/50 border border-gray-800 rounded-3xl p-6 shadow-xl space-y-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full bg-cyan-950 flex items-center justify-center text-cyan-400">
+                            <i class="fa-solid fa-lightbulb text-lg"></i>
+                        </div>
+                        <div>
+                            <span class="text-xs text-cyan-400 font-bold">Holographic Illusion</span>
+                            <h3 class="font-extrabold text-lg text-white">가상 시뮬레이터와 반투명 반사막</h3>
+                        </div>
+                    </div>
+                    <p class="text-xs text-gray-300 leading-relaxed">
+                        우리가 스마트폰 위에 올려놓은 사각 피라미드 투명 판에서 보는 것은 사실 입체 홀로그램 레이저가 아닌, 고전적인 무대 마술에서 개발된 <strong>극적 광학 착시(페퍼의 유령)</strong> 기법입니다.
+                    </p>
+                    <p class="text-xs text-gray-300 leading-relaxed">
+                        화면 아래 평평한 스마트폰 LCD에서 발사된 <strong>4방향의 대칭적 빛의 다발</strong>들이 공중에 사각뿔 모양으로 비스듬히 경사진 필름 반사막을 만나면, 반사의 법칙에 의해 약 90도 각도로 꺾여 우리의 양 눈으로 향합니다.
+                    </p>
+                    <div class="p-3 bg-gray-950 rounded-xl border border-gray-850 text-[11px] text-gray-400">
+                        <span class="text-white font-bold"><i class="fa-solid fa-star text-yellow-500 mr-1"></i>시뮬레이션 가이드:</span> 
+                        <span class="text-cyan-300">피라미드 높이 들기</span> 슬라이더를 통해 필름이 가상으로 스마트폰 위에서 분리되었을 때 빛의 반사 위치가 밀려나며 상이 깨지는 기하학적 형태를 직접 눈으로 관찰해 보세요.
+                    </div>
+                </div>
+
+                <!-- 반사와 굴절의 법칙 시뮬레이션 인터랙션 -->
+                <div class="bg-gray-900/50 border border-gray-800 rounded-3xl p-6 shadow-xl space-y-4 flex flex-col justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full bg-purple-950 flex items-center justify-center text-purple-400">
+                            <i class="fa-solid fa-wand-magic-sparkles text-lg"></i>
+                        </div>
+                        <div>
+                            <span class="text-xs text-purple-400 font-bold">Interactive Physics</span>
+                            <h3 class="font-extrabold text-lg text-white">45도 반사의 기하학적 원리</h3>
+                        </div>
+                    </div>
+                    
+                    <p class="text-xs text-gray-300 leading-relaxed">
+                        가장 밝고 선명한 반사상을 맺기 위한 정사각뿔대의 최적의 기울기는 이론상 <strong>45도</strong>입니다. 입사각 45도로 거울 표면에 들어온 빛은 반사각 45도로 튕겨져 총 90도 진행 방향이 바뀝니다.
+                    </p>
+
+                    <!-- 인터랙티브 미니 물리 스케치북 -->
+                    <div class="bg-gray-950 rounded-2xl p-4 border border-gray-850 space-y-4 flex-grow flex flex-col justify-center">
+                        <div class="flex items-center justify-between text-[11px]">
+                            <span class="text-gray-400 font-bold"><i class="fa-solid fa-sliders mr-1 text-purple-400"></i>반사 원리 2D 요약</span>
+                            <span class="text-cyan-400 font-bold">45° 정반사 법칙</span>
+                        </div>
+                        
+                        <!-- 간이 피직스 드로잉 다이어그램 -->
+                        <div class="relative h-28 bg-black/50 rounded-lg overflow-hidden border border-gray-900 flex items-center justify-center">
+                            <svg id="physics-svg" width="280" height="100" class="overflow-visible">
+                                <!-- 바닥 스마트폰 스크린 -->
+                                <rect x="30" y="85" width="220" height="6" rx="2" fill="#374151" />
+                                <rect x="80" y="85" width="120" height="3" fill="#22d3ee" class="animate-pulse" />
+                                <text x="140" y="96" fill="#6b7280" font-size="8" text-anchor="middle">스마트폰 스크린 (광원)</text>
+                                
+                                <!-- 경계선 및 법선 (동적 변경 예정) -->
+                                <line id="ray-glass" x1="140" y1="85" x2="200" y2="25" stroke="#f3f4f6" stroke-width="2" />
+                                <text id="ray-glass-text" x="205" y="30" fill="#f3f4f6" font-size="8">투명 필름</text>
+
+                                <!-- 입사광선 (파랑) -->
+                                <line x1="140" y1="85" x2="140" y2="55" stroke="#22d3ee" stroke-width="2" marker-end="url(#arrow)" />
+                                
+                                <!-- 반사광선 (보라) -->
+                                <line id="reflected-ray" x1="140" y1="55" x2="60" y2="55" stroke="#a855f7" stroke-width="2" />
+                                
+                                <!-- 화살표 정의 -->
+                                <defs>
+                                    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#22d3ee" />
+                                    </marker>
+                                </defs>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 하단 푸터 -->
+    <footer class="border-t border-gray-950 bg-gray-950 py-6 px-4 mt-8">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-gray-500">
+            <div>
+                <p class="font-bold text-gray-400 mb-1">Interactive 3D Physics Simulator</p>
+                <p>본 디지털 융합 시뮬레이션은 학생들의 자율 탐구 및 입체적 기하학 사고 증진을 위해 개발되었습니다.</p>
+            </div>
+            <p>&copy; 2026 Virtual Physics Lab. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <!-- JavaScript 3D 가상화 코딩 -->
+    <script>
+        // 전역 상태 관리
+        let simContent = 'globe'; // globe, crystal, ring, text
+        let simTextVal = "A+";
+        let simLiftPercent = 0; // 0 ~ 100
+        let simOpacityVal = 0.75; // 0.1 ~ 0.95
+        let simRotateSpeed = 0.015; // 라디안 회전 속도
+        let showRays = true;
+        let showGrid = true;
+
+        // Three.js 인스턴스 변수
+        let scene, camera, renderer, sceneGroup;
+        let phoneMesh, pyramidMesh, screenTexture, screenMaterial;
+        let virtualHoloObjectGroup, rayIndicatorGroup, screenGridLines;
+        let offscreenCanvas, offscreenCtx, mirrorCanvas, mirrorCtx;
+        
+        // 마우스/터치 인터랙션 변수
+        let isDragging = false;
+        let prevMousePos = { x: 0, y: 0 };
+
+        // 2D 텍스처 이미지용 전역 캔버스 회전 각도 소스
+        let textureAngle = 0;
+
+        // 투영용 3D 가상 객체들
+        let holoGlobeWire, holoCrystal, holoRing, holoTextObj;
+
+        // ------------------ WebGL 3D 시뮬레이터 초기화 ------------------
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            // 1. 오프스크린 캔버스 캐싱
+            offscreenCanvas = document.getElementById('offscreenCanvas');
+            offscreenCtx = offscreenCanvas.getContext('2d');
+            
+            mirrorCanvas = document.getElementById('mirrorCanvas');
+            mirrorCtx = mirrorCanvas.getContext('2d');
+
+            // 2. 씬 구성
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x05080f);
+            scene.fog = new THREE.FogExp2(0x05080f, 0.08);
+
+            // 3. 카메라 설정
+            camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+            camera.position.set(0, 5, 8);
+            camera.lookAt(0, 0, 0);
+
+            // 4. 렌더러 생성
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            container.appendChild(renderer.domElement);
+
+            // 5. 회전 컨트롤 및 메인 그룹 객체 추가
+            sceneGroup = new THREE.Group();
+            scene.add(sceneGroup);
+
+            // 6. 조명 배치
+            const ambientLight = new THREE.AmbientLight(0x1e293b, 1.5);
+            scene.add(ambientLight);
+
+            const spotLight = new THREE.DirectionalLight(0xffffff, 1.2);
+            spotLight.position.set(5, 12, 8);
+            scene.add(spotLight);
+
+            // 보조 포인트 조명 (홀로그램 근처 글로우 효과 연출)
+            const glowLight = new THREE.PointLight(0x22d3ee, 2, 8);
+            glowLight.position.set(0, 1.2, 0);
+            sceneGroup.add(glowLight);
+
+            // 7. 실시간 대칭 2D 캔버스 텍스처 바인딩
+            screenTexture = new THREE.CanvasTexture(offscreenCanvas);
+            screenTexture.minFilter = THREE.LinearFilter;
+            screenTexture.magFilter = THREE.LinearFilter;
+
+            // 8. 가상 스마트폰 생성
+            buildVirtualPhone();
+
+            // 9. 가상 투명 피라미드 투명판 생성
+            buildVirtualPyramid();
+
+            // 10. 피라미드 내부 플로팅 가상 홀로그램 생성
+            buildHoloObjects();
+
+            // 11. 광선 추적용 세그먼트 생성
+            buildRayTracers();
+
+            // 12. 마우스 드래그 핸들러 연동
+            setupInteractions(container);
+
+            // 13. 첫 동적 데이터 페인팅 후 프레임 애니메이션 시작
+            animate();
+            
+            // 윈도우 리사이즈 대응
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // 스마트폰 3D 모델링
+        function buildVirtualPhone() {
+            // 본체 베젤
+            const phoneGeo = new THREE.BoxGeometry(3.6, 0.1, 4.8);
+            const phoneMat = new THREE.MeshStandardMaterial({
+                color: 0x111827,
+                roughness: 0.5,
+                metalness: 0.8
+            });
+            phoneMesh = new THREE.Mesh(phoneGeo, phoneMat);
+            phoneMesh.position.y = -0.05;
+            sceneGroup.add(phoneMesh);
+
+            // 내부 화면 스크린 평면 영역
+            const screenGeo = new THREE.PlaneGeometry(3.2, 4.4);
+            screenMaterial = new THREE.MeshBasicMaterial({
+                map: screenTexture,
+                side: THREE.DoubleSide
+            });
+            const screenMesh = new THREE.Mesh(screenGeo, screenMaterial);
+            screenMesh.rotation.x = -Math.PI / 2;
+            screenMesh.position.y = 0.01; // 베젤 위 미세 돌출
+            sceneGroup.add(screenMesh);
+
+            // 십자 대칭 안내선 오버레이
+            const gridGeo = new THREE.BufferGeometry();
+            const points = [
+                new THREE.Vector3(-1.6, 0.015, 0), new THREE.Vector3(1.6, 0.015, 0),
+                new THREE.Vector3(0, 0.015, -2.2), new THREE.Vector3(0, 0.015, 2.2)
+            ];
+            gridGeo.setFromPoints(points);
+            const gridMat = new THREE.LineBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.4 });
+            screenGridLines = new THREE.LineSegments(gridGeo, gridMat);
+            sceneGroup.add(screenGridLines);
+        }
+
+        // 가상 투명 필름 피라미드 모델링
+        function buildVirtualPyramid() {
+            // 원뿔 형태로 역사각뿔 프러스트 정사각대 생성
+            // CylinderGeometry(상단반지름, 하단반지름, 높이, 분할수)
+            // 실제 피라미드 규격에 맞게 설계
+            const pyRadiusTop = 0.25;  // 윗변 (상단 열림부)
+            const pyRadiusBottom = 1.6; // 밑변
+            const pyHeight = 1.0;      // 높이
+            
+            const pyGeo = new THREE.CylinderGeometry(pyRadiusTop, pyRadiusBottom, pyHeight, 4, 1, true);
+            
+            // 피라미드 재질 (투명 반투명 아크릴 유리 표현)
+            const pyMat = new THREE.MeshPhysicalMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: simOpacityVal,
+                transmission: 0.6, // 광 투과도
+                roughness: 0.1,
+                metalness: 0.1,
+                ior: 1.5, // 굴절률
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+
+            pyramidMesh = new THREE.Mesh(pyGeo, pyMat);
+            // 실린더 기본각도 보정 (4방 대칭이 축에 맞게 회전)
+            pyramidMesh.rotation.y = Math.PI / 4;
+            // 바닥 평면 위에 똑바로 서도록 위치값 설정
+            pyramidMesh.position.y = pyHeight / 2;
+            
+            sceneGroup.add(pyramidMesh);
+
+            // 실버 모서리 라인 와이어 추가로 경계 명확히 보이게 처리
+            const wireframe = new THREE.EdgesGeometry(pyGeo);
+            const lineMat = new THREE.LineBasicMaterial({
+                color: 0x22d3ee,
+                transparent: true,
+                opacity: 0.5
+            });
+            const pyWire = new THREE.LineSegments(wireframe, lineMat);
+            pyramidMesh.add(pyWire);
+        }
+
+        // 피라미드 내부에 떠오를 가상 3D 홀로그램 물체들 (공중 입체)
+        function buildHoloObjects() {
+            virtualHoloObjectGroup = new THREE.Group();
+            virtualHoloObjectGroup.position.set(0, 0.65, 0); // 피라미드 중심 허공
+            sceneGroup.add(virtualHoloObjectGroup);
+
+            // 1. 지구본 와이어 프레임
+            const globeGeo = new THREE.SphereGeometry(0.35, 12, 12);
+            const globeMat = new THREE.MeshBasicMaterial({
+                color: 0x22d3ee,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.8
+            });
+            holoGlobeWire = new THREE.Mesh(globeGeo, globeMat);
+            virtualHoloObjectGroup.add(holoGlobeWire);
+
+            // 2. 우주 수정 (쌍정 팔면체 구조)
+            const crystalGeo = new THREE.OctahedronGeometry(0.38);
+            const crystalMat = new THREE.MeshBasicMaterial({
+                color: 0xf43f5e,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.85
+            });
+            holoCrystal = new THREE.Mesh(crystalGeo, crystalMat);
+            virtualHoloObjectGroup.add(holoCrystal);
+
+            // 3. 이중 고리 토러스 사양
+            holoRing = new THREE.Group();
+            const ringGeo1 = new THREE.TorusGeometry(0.32, 0.02, 8, 24);
+            const ringMat1 = new THREE.MeshBasicMaterial({ color: 0xa855f7, wireframe: true });
+            const meshRing1 = new THREE.Mesh(ringGeo1, ringMat1);
+            
+            const ringGeo2 = new THREE.TorusGeometry(0.24, 0.015, 6, 20);
+            const ringMat2 = new THREE.MeshBasicMaterial({ color: 0x3b82f6, wireframe: true });
+            const meshRing2 = new THREE.Mesh(ringGeo2, ringMat2);
+            meshRing2.rotation.x = Math.PI / 2;
+
+            holoRing.add(meshRing1);
+            holoRing.add(meshRing2);
+            virtualHoloObjectGroup.add(holoRing);
+
+            // 4. 네온 글자 박스
+            holoTextObj = new THREE.Group();
+            virtualHoloObjectGroup.add(holoTextObj);
+
+            // 초기 보임 제어
+            updateHoloContentVisibilities();
+        }
+
+        // 광선 추적 라인 궤적 생성
+        function buildRayTracers() {
+            rayIndicatorGroup = new THREE.Group();
+            sceneGroup.add(rayIndicatorGroup);
+
+            // 스마트폰 스크린 4방향 광원 발사 지점에서 피라미드 벽면을 통과하여 굴절되는 형상을 그리는 고휘도 광선
+            const rayColor = 0xf59e0b;
+            const rayPoints = [
+                // 하단 폰 스크린 -> 필름 표면 반사 -> 공중 중앙 물체
+                [new THREE.Vector3(0, 0.01, 1.1), new THREE.Vector3(0, 0.5, 0.77), new THREE.Vector3(0, 0.5, 0)],
+                // 상단 스크린 -> 필름
+                [new THREE.Vector3(0, 0.01, -1.1), new THREE.Vector3(0, 0.5, -0.77), new THREE.Vector3(0, 0.5, 0)],
+                // 좌측
+                [new THREE.Vector3(-1.1, 0.01, 0), new THREE.Vector3(-0.77, 0.5, 0), new THREE.Vector3(0, 0.5, 0)],
+                // 우측
+                [new THREE.Vector3(1.1, 0.01, 0), new THREE.Vector3(0.77, 0.5, 0), new THREE.Vector3(0, 0.5, 0)]
+            ];
+
+            rayPoints.forEach(pointsList => {
+                const geo = new THREE.BufferGeometry().setFromPoints(pointsList);
+                const mat = new THREE.LineBasicMaterial({
+                    color: rayColor,
+                    linewidth: 2,
+                    transparent: true,
+                    opacity: 0.7
+                });
+                const line = new THREE.Line(geo, mat);
+                rayIndicatorGroup.add(line);
+            });
+        }
+
+        // 실시간 홀로그램 물체 시야각 업데이트
+        function updateHoloContentVisibilities() {
+            holoGlobeWire.visible = (simContent === 'globe');
+            holoCrystal.visible = (simContent === 'crystal');
+            holoRing.visible = (simContent === 'ring');
+            holoTextObj.visible = (simContent === 'text');
+
+            if (simContent === 'text') {
+                rebuildHoloTextGeometry();
+            }
+        }
+
+        // 네온 글자 변경 시 3D 라인드로잉 텍스트 재조립
+        function rebuildHoloTextGeometry() {
+            // Three.js 글꼴 로딩 의존성을 줄이고 안정적인 런타임을 위해
+            // 텍스트를 상징하는 정교한 3D 네온 와이어프레임 기하 물체 조립 (ex: 별, A+ 형태 등 구현)
+            // 기존 텍스트 입력값에 따라 3D 기둥이나 와이어를 그려줍니다.
+            while(holoTextObj.children.length > 0) {
+                holoTextObj.remove(holoTextObj.children[0]);
+            }
+
+            // 기하학적 형태의 결합으로 유려한 모노그램 생성
+            const char = simTextVal.toUpperCase();
+            
+            // "A" "P" "X" 등의 대표 네온 글자 기둥 궤적
+            const lineMat = new THREE.LineBasicMaterial({ color: 0x10b981, linewidth: 3 });
+            const textGroup = new THREE.Group();
+
+            if (char.includes('A')) {
+                const pts = [
+                    new THREE.Vector3(-0.15, -0.2, 0), new THREE.Vector3(0, 0.2, 0),
+                    new THREE.Vector3(0, 0.2, 0), new THREE.Vector3(0.15, -0.2, 0),
+                    new THREE.Vector3(-0.08, -0.02, 0), new THREE.Vector3(0.08, -0.02, 0)
+                ];
+                const geo = new THREE.BufferGeometry().setFromPoints(pts);
+                const cross = new THREE.LineSegments(geo, lineMat);
+                textGroup.add(cross);
+            } else if (char.includes('H')) {
+                const pts = [
+                    new THREE.Vector3(-0.15, -0.2, 0), new THREE.Vector3(-0.15, 0.2, 0),
+                    new THREE.Vector3(0.15, -0.2, 0), new THREE.Vector3(0.15, 0.2, 0),
+                    new THREE.Vector3(-0.15, 0, 0), new THREE.Vector3(0.15, 0, 0)
+                ];
+                const geo = new THREE.BufferGeometry().setFromPoints(pts);
+                const cross = new THREE.LineSegments(geo, lineMat);
+                textGroup.add(cross);
+            } else {
+                // 기본 'V' 'I' 'R' 스타 모양 네온 사양
+                const starPoints = [];
+                for (let i = 0; i < 6; i++) {
+                    const angle = (i * Math.PI * 2) / 5;
+                    starPoints.push(new THREE.Vector3(Math.cos(angle) * 0.2, Math.sin(angle) * 0.2, 0));
+                }
+                const geo = new THREE.BufferGeometry().setFromPoints(starPoints);
+                const cross = new THREE.LineLoop(geo, lineMat);
+                textGroup.add(cross);
+            }
+
+            holoTextObj.add(textGroup);
+        }
+
+        // ------------------ 2D 평면 스크린 텍스처 드로잉 엔진 ------------------
+        // 스마트폰 바닥 평면에 매핑된 2D 대칭 소스를 그리는 영역입니다.
+        function update2DScreenTexture(deltaTime) {
+            // 회전 애니메이션 제어
+            textureAngle += simRotateSpeed;
+
+            const width = offscreenCanvas.width;
+            const height = offscreenCanvas.height;
+            const ctx = offscreenCtx;
+
+            // 전체 화면 지우기 (블랙 아웃 기본 필수)
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, width, height);
+
+            // 중앙 원형 마크
+            ctx.strokeStyle = '#020617';
+            ctx.beginPath();
+            ctx.arc(width/2, height/2, 45, 0, Math.PI*2);
+            ctx.stroke();
+
+            // 상, 하, 좌, 우 4개 분할 투영각 설정
+            const cx = width / 2;
+            const cy = height / 2;
+            const offsetDist = 140; // 중심 기준 이격 거리
+
+            // 4방향 중심 위치 정의
+            const directions = [
+                { x: cx, y: cy - offsetDist, angle: Math.PI },       // Top (180도 회전 수직 대칭)
+                { x: cx, y: cy + offsetDist, angle: 0 },             // Bottom (0도 정상)
+                { x: cx - offsetDist, y: cy, angle: Math.PI / 2 },   // Left (90도 회전)
+                { x: cx + offsetDist, y: cy, angle: -Math.PI / 2 }   // Right (-90도 회전)
+            ];
+
+            directions.forEach(dir => {
+                ctx.save();
+                ctx.translate(dir.x, dir.y);
+                ctx.rotate(dir.angle);
+                // 자체 회전값 적용
+                ctx.rotate(textureAngle);
+
+                // 그래픽 프리셋 드로잉
+                ctx.shadowBlur = 15;
+                if (simContent === 'globe') {
+                    ctx.shadowColor = '#22d3ee';
+                    ctx.strokeStyle = '#22d3ee';
+                    ctx.lineWidth = 3;
+                    // 격자 모양 원 그리기
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 42, 0, Math.PI*2);
+                    ctx.stroke();
+                    // 내측 십자 격자선
+                    ctx.beginPath();
+                    ctx.moveTo(-42, 0); ctx.lineTo(42, 0);
+                    ctx.moveTo(0, -42); ctx.lineTo(0, 42);
+                    ctx.stroke();
+                } else if (simContent === 'crystal') {
+                    ctx.shadowColor = '#f43f5e';
+                    ctx.strokeStyle = '#f43f5e';
+                    ctx.lineWidth = 4;
+                    // 정사각 다이아몬드 드로잉
+                    ctx.beginPath();
+                    ctx.moveTo(0, -42);
+                    ctx.lineTo(32, 0);
+                    ctx.lineTo(0, 42);
+                    ctx.lineTo(-32, 0);
+                    ctx.closePath();
+                    ctx.stroke();
+                } else if (simContent === 'ring') {
+                    ctx.shadowColor = '#a855f7';
+                    ctx.strokeStyle = '#a855f7';
+                    ctx.lineWidth = 4;
+                    // 이중 동심원
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 35, 0, Math.PI*2);
+                    ctx.stroke();
+                    ctx.strokeStyle = '#3b82f6';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 22, 0, Math.PI*2);
+                    ctx.stroke();
+                } else if (simContent === 'text') {
+                    ctx.shadowColor = '#10b981';
+                    ctx.fillStyle = '#10b981';
+                    ctx.font = 'bold 44px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(simTextVal, 0, 0);
+                }
+
+                ctx.restore();
+            });
+
+            // 텍스처 업데이트 플래그
+            screenTexture.needsUpdate = true;
+
+            // 보조 모니터 미러링 캔버스 복제
+            mirrorCtx.drawImage(offscreenCanvas, 0, 0, 128, 128);
+        }
+
+        // ------------------ 인터랙션 슬라이더 및 제어 함수 ------------------
+
+        // 콘텐츠 변경
+        function changeSimContent(type) {
+            simContent = type;
+            
+            // 프리셋 버튼 강조 업데이트
+            document.querySelectorAll('.opt-btn').forEach(btn => {
+                btn.className = "opt-btn py-3 px-2 border border-gray-800 bg-gray-950 text-gray-400 rounded-xl flex flex-col items-center gap-1.5 transition-all text-xs font-bold hover:text-white";
+            });
+
+            const activeBtn = document.getElementById(`btn-opt-${type}`);
+            if (activeBtn) {
+                activeBtn.className = "opt-btn py-3 px-2 border border-cyan-500/40 bg-cyan-950/20 text-cyan-300 rounded-xl flex flex-col items-center gap-1.5 transition-all text-xs font-bold";
+            }
+
+            // 네온 글자 입력창 토글 제어
+            const customInput = document.getElementById('custom-text-wrap');
+            if (type === 'text') {
+                customInput.classList.remove('hidden');
+            } else {
+                customInput.classList.add('hidden');
+            }
+
+            updateHoloContentVisibilities();
+        }
+
+        // 커스텀 텍스트 적용
+        function updateSimText() {
+            const textInput = document.getElementById('simHoloText').value.trim();
+            if (textInput.length > 0) {
+                simTextVal = textInput;
+                rebuildHoloTextGeometry();
+            }
+        }
+
+        // 피라미드 들어올리기
+        function updateSimLift(value) {
+            simLiftPercent = parseInt(value);
+            document.getElementById('val-sim-lift').textContent = (simLiftPercent === 0) ? "0% (안착)" : `${simLiftPercent}%`;
+
+            // 가상 3D 모델 실시간 상공 수직 이동
+            const liftHeight = simLiftPercent * 0.015; // 최대 이격 폭 조정
+            pyramidMesh.position.y = 0.5 + liftHeight;
+
+            // 물리 오류 연출: 피라미드가 들어 올려지면, 입체 홀로그램의 초점이 분해되며 흐릿해지거나 상이 사라지는 착시 구현
+            const holoScale = 1.0 - (simLiftPercent * 0.007);
+            virtualHoloObjectGroup.scale.set(holoScale, holoScale, holoScale);
+            
+            // 빛 다발 세그먼트도 피라미드 상승에 연동
+            for (let i = 0; i < rayIndicatorGroup.children.length; i++) {
+                rayIndicatorGroup.children[i].position.y = liftHeight;
+            }
+        }
+
+        // 필름 투명도 조절
+        function updateSimOpacity(value) {
+            const rawVal = value / 100;
+            simOpacityVal = rawVal;
+            document.getElementById('val-sim-opacity').textContent = `${value}%`;
+
+            // 아크릴 필름 메질의 투명 속성 실시간 수정
+            pyramidMesh.material.opacity = rawVal;
+            pyramidMesh.material.transmission = 1.0 - rawVal; // 투과율과 반사율 교차
+        }
+
+        // 회전 속도 조절
+        function updateSimSpeed(value) {
+            const rawSpeed = parseInt(value);
+            simRotateSpeed = rawSpeed * 0.001;
+
+            let desc = "매우 느림";
+            if (rawSpeed === 0) desc = "정지";
+            else if (rawSpeed > 0 && rawSpeed <= 10) desc = "느림";
+            else if (rawSpeed > 10 && rawSpeed <= 25) desc = "보통";
+            else if (rawSpeed > 25 && rawSpeed <= 40) desc = "빠름";
+            else desc = "폭풍 고속";
+
+            document.getElementById('val-sim-speed').textContent = desc;
+        }
+
+        // 광선 경로선 가시성 토글
+        function toggleSimRays() {
+            showRays = !showRays;
+            rayIndicatorGroup.visible = showRays;
+            const btn = document.getElementById('toggle-rays');
+            if (showRays) {
+                btn.textContent = "켜짐";
+                btn.className = "px-3 py-1 text-[10px] font-bold rounded-full bg-cyan-950 text-cyan-400 border border-cyan-500/20";
+            } else {
+                btn.textContent = "꺼짐";
+                btn.className = "px-3 py-1 text-[10px] font-bold rounded-full bg-gray-850 text-gray-400 border border-gray-700";
+            }
+        }
+
+        // 대칭축선 토글
+        function toggleSimGrid() {
+            showGrid = !showGrid;
+            screenGridLines.visible = showGrid;
+            const btn = document.getElementById('toggle-grids');
+            if (showGrid) {
+                btn.textContent = "켜짐";
+                btn.className = "px-3 py-1 text-[10px] font-bold rounded-full bg-cyan-950 text-cyan-400 border border-cyan-500/20";
+            } else {
+                btn.textContent = "꺼짐";
+                btn.className = "px-3 py-1 text-[10px] font-bold rounded-full bg-gray-850 text-gray-400 border border-gray-700";
+            }
+        }
+
+        // 3D 뷰포트 카메라 제어
+        function setCameraView(viewType) {
+            if (viewType === 'top') {
+                camera.position.set(0, 7, 0.01); // 수직 정방 탑뷰
+                camera.lookAt(0, 0, 0);
+            } else if (viewType === 'perspective') {
+                camera.position.set(0, 5, 8); // 복구
+                camera.lookAt(0, 0, 0);
+            }
+        }
+
+        // 물리값 전체 초기화
+        function resetSimParameters() {
+            document.getElementById('sim-lift').value = 0;
+            document.getElementById('sim-opacity').value = 75;
+            document.getElementById('sim-speed').value = 15;
+
+            updateSimLift(0);
+            updateSimOpacity(75);
+            updateSimSpeed(15);
+        }
+
+        // ------------------ 마우스 드래그 3D 회전 제어판 ------------------
+        function setupInteractions(element) {
+            // 마우스 기반 회전
+            element.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                element.className = "relative flex-grow bg-radial-dark rounded-2xl overflow-hidden min-h-[460px] drag-grabbing";
+                prevMousePos = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const deltaX = e.clientX - prevMousePos.x;
+                const deltaY = e.clientY - prevMousePos.y;
+
+                // 3D 메인 그룹을 회전시켜 입체적인 시인성 확보
+                sceneGroup.rotation.y += deltaX * 0.005;
+                sceneGroup.rotation.x += deltaY * 0.005;
+
+                // 회전 한계 보호 (스마트폰 밑면을 과도하게 뒤집지 못하게 제어)
+                sceneGroup.rotation.x = Math.max(-0.2, Math.min(Math.PI / 2.2, sceneGroup.rotation.x));
+
+                prevMousePos = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('mouseup', () => {
+                isDragging = false;
+                element.className = "relative flex-grow bg-radial-dark rounded-2xl overflow-hidden min-h-[460px] drag-grab";
+            });
+
+            // 모바일 터치 대응
+            element.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    prevMousePos = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }
+            }, { passive: true });
+
+            window.addEventListener('touchmove', (e) => {
+                if (!isDragging || e.touches.length !== 1) return;
+                const deltaX = e.touches[0].clientX - prevMousePos.x;
+                const deltaY = e.touches[0].clientY - prevMousePos.y;
+
+                sceneGroup.rotation.y += deltaX * 0.007;
+                sceneGroup.rotation.x += deltaY * 0.007;
+                sceneGroup.rotation.x = Math.max(-0.2, Math.min(Math.PI / 2.2, sceneGroup.rotation.x));
+
+                prevMousePos = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }, { passive: true });
+
+            window.addEventListener('touchend', () => {
+                isDragging = false;
+            });
+
+            // 마우스 휠 줌(Zoom) 제어
+            element.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camera.position.z += e.deltaY * 0.006;
+                camera.position.z = Math.max(3.5, Math.min(15.0, camera.position.z));
+            }, { passive: false });
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        }
+
+        // ------------------ 메인 루프 애니메이션 ------------------
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // 1. 오프스크린 2D 원형 텍스처 프레임 드로우
+            update2DScreenTexture();
+
+            // 2. 가상 내부 3D 물체 자체 회전 효과 (홀로그램 입체)
+            if (simContent === 'globe') {
+                holoGlobeWire.rotation.y += 0.006;
+                holoGlobeWire.rotation.x += 0.002;
+            } else if (simContent === 'crystal') {
+                holoCrystal.rotation.y -= 0.008;
+                holoCrystal.rotation.z += 0.004;
+            } else if (simContent === 'ring') {
+                holoRing.children[0].rotation.z += 0.015;
+                holoRing.children[1].rotation.y -= 0.02;
+            } else if (simContent === 'text') {
+                holoTextObj.rotation.y += 0.01;
+            }
+
+            // 3. WebGL 최종 렌더링
+            renderer.render(scene, camera);
+        }
+
+        // 윈도우 로드 완료 시 전면 구동 시작
+        window.onload = function() {
+            init3D();
+        }
+    </script>
+</body>
+</html>
